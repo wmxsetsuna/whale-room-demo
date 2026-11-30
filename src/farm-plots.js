@@ -1,4 +1,4 @@
-export function initFarmPlots(plots) {
+export function initFarmPlots(plots, onSelectionChange = () => {}) {
   const layer = document.getElementById('farm-plots');
   const highlights = document.getElementById('farm-plot-highlights');
   const status = document.getElementById('farm-plot-status');
@@ -26,11 +26,12 @@ export function initFarmPlots(plots) {
   function select(button) {
     const paint = highlightsByButton.get(button);
     if (!paint) return false;
-    clear();
+    clearHighlight();
     selected = { button, paint };
     button.setAttribute('aria-pressed', 'true');
     paint.classList.add('selected');
     status.textContent = '已选中' + button.getAttribute('aria-label');
+    onSelectionChange(button.dataset.plotId);
     if (!reducedMotion.matches) pulse(paint);
     return true;
   }
@@ -73,7 +74,7 @@ export function initFarmPlots(plots) {
     layer.append(button);
   }
 
-  function clear() {
+  function clearHighlight() {
     if (!selected) return;
     cancelAnimationFrame(pulseFrame);
     selected.paint.style.removeProperty('fill-opacity');
@@ -81,6 +82,14 @@ export function initFarmPlots(plots) {
     selected.paint.classList.remove('selected');
     selected = null;
     status.textContent = '';
+  }
+  function clear() {
+    if (!selected) return;
+    clearHighlight();
+    onSelectionChange(null);
+  }
+  function selectById(plotId) {
+    return select(layer.querySelector(`[data-plot-id="${CSS.escape(plotId)}"]`));
   }
   function setCrops(planted) {
     const byPlot = new Map(planted.map(crop => [crop.plotId, crop]));
@@ -96,5 +105,5 @@ export function initFarmPlots(plots) {
     }
   }
 
-  return { get selectedId() { return selected?.button.dataset.plotId ?? null; }, select, clear, setCrops };
+  return { get selectedId() { return selected?.button.dataset.plotId ?? null; }, select, selectById, clear, setCrops };
 }

@@ -5,7 +5,8 @@ import { shenzhenSunSchedule } from './shenzhen-sun.js';
 import { initRoomClock } from './room-clock.js';
 import { initRoomMap } from './room-map.js';
 import { initSeedLibrary } from './seed-library.js';
-import { createFarmCrops, FARM_CROPS_STORAGE_KEY } from './farm-crops.js';
+import { initCropSchedule } from './crop-schedule.js';
+import { createFarmCrops, FARM_CROPS_STORAGE_KEY, LEGACY_FARM_CROPS_STORAGE_KEY } from './farm-crops.js';
 import { createFurnitureHitTest, createDeskPetHitTest } from './furniture-hit.js';
 import { createDeskLoop, loadDeskFrames } from './desk-loop.js';
 import { createAtlasPlayer } from './atlas-player.js';
@@ -19,7 +20,8 @@ const $ = s => document.querySelector(s);
 const NS = 'http://www.w3.org/2000/svg';
 const data = window.ROOM_DATA;
 const scene = $('#scene');
-const farmPlots = initFarmPlots(data.farm.plots);
+let cropSchedule;
+const farmPlots = initFarmPlots(data.farm.plots, id => cropSchedule?.setSelected(id));
 let farmStorage = null;
 try { farmStorage = window.localStorage; } catch { /* Storage may be disabled for local files. */ }
 const farmCrops = createFarmCrops(data.farm.seeds, data.farm.plots.map(plot => plot.id), { storage: farmStorage });
@@ -62,6 +64,7 @@ const roomPlaces = {
 };
 const farmPlaces = {
   plant: { walking: '去空田播种', sowing: '正在播种', staying: '刚种好这块田' },
+  harvest: { walking: '去田边收菜', harvesting: '正在收菜', staying: '刚收好这块田' },
   field: { point: data.farm.navigation.waypoints.find(point => point.id === 'field'), walking: '去田边看看', staying: '在田边看菜园' },
   pond: { point: data.farm.navigation.waypoints.find(point => point.id === 'pond'), walking: '去池边看水', staying: '在池边看天' },
   rest: { point: data.farm.navigation.waypoints.find(point => point.id === 'rest'), walking: '找个地方歇歇', staying: '在农场歇一会儿' },
@@ -138,9 +141,11 @@ function paintRoom(from, to, mix) {
 }
 
 let lastCropView;
+let hasMatureCrops = false;
 function refreshCrops() {
   if (!farmArt) return;
   const crops = farmCrops.getCrops();
+  hasMatureCrops = crops.some(crop => crop.stage === 3);
   // The lighting clock also checks growth. Redraw only when a visible crop changes.
   const key = JSON.stringify(crops.map(({ plotId, seedId, name, icon, count, stage }) =>
     [plotId, seedId, name, icon, count, stage]));
@@ -453,19 +458,24 @@ function displayDeskLoop(working) {
   else deskLoop.hide();
 }
 
-async function plantAtBed(visit) {
-  visit.phase = 'sowing';
-  function sow() {
-    // A different tab may be sowing first. Recheck the visit when our turn comes.
+async function tendBed(visit) {
+  const harvesting = visit.id === 'harvest';
+  visit.phase = harvesting ? 'harvesting' : 'sowing';
+  function finishVisit() {
+    // Another tab may have tended this plot while the whale was walking.
     if (activity !== visit) return;
     const atBed = Math.hypot(ctl.pet.x - visit.point.x, ctl.pet.gy - visit.point.y) <= 2;
-    const crop = auto && !paused && locationId === 'farm' && atBed
-      && farmCrops.plant(visit.plotId, visit.seedId);
+    let crop;
+    if ((auto || visit.guided) && !paused && locationId === 'farm' && atBed) {
+      crop = harvesting
+        ? farmCrops.harvest(visit.plotId, visit.plantedAt, visit.plantingId)
+        : farmCrops.plant(visit.plotId, visit.seedId);
+    }
     if (crop) {
       visit.phase = 'staying';
       ctl.pet.facing = -1;
       ctl.doWord('bow');
-      say(`种下了 ${crop.count} 粒${crop.name}种子`);
+      say(harvesting ? `收好了 ${crop.count} 株${crop.name}` : `种下了 ${crop.count} 粒${crop.name}种子`);
     } else {
       activity = null;
       waiting = 1;
@@ -474,7 +484,7 @@ async function plantAtBed(visit) {
   }
   try {
     if (navigator.locks) {
-      await navigator.locks.request(FARM_CROPS_STORAGE_KEY, sow);
+      await navigator.locks.request(FARM_CROPS_STORAGE_KEY, finishVisit);
       return;
     }
   } catch (error) {
@@ -489,12 +499,12 @@ async function plantAtBed(visit) {
       return;
     }
   }
-  sow();
+  finishVisit();
 }
 
 function beginStay() {
-  if (activity.id === 'plant') {
-    plantAtBed(activity);
+  if (activity.plotId) {
+    tendBed(activity);
     return;
   }
   if (activity.id === 'window') {
@@ -511,21 +521,36 @@ function beginStay() {
   setStatus();
 }
 
-function chooseNextActivity() {
+function farmVisit(id, crop) {
+  if (!crop) return null;
+  const point = plantingPoint(data.farm.plots.find(plot => plot.id === crop.plotId));
+  return point && { ...crop, id, duration: 3, point };
+}
+
+function requestHarvest(shown) {
+  if (locationId !== 'farm') return;
+  farmCrops.reload();
+  const crop = farmCrops.getCrops().find(item => item.plotId === shown.plotId);
+  if (!crop || crop.stage !== 3 || crop.plantedAt !== shown.plantedAt || crop.plantingId !== shown.plantingId) return;
+  const visit = farmVisit('harvest', crop);
+  if (!visit) return;
+  farmPlots.selectById(crop.plotId);
+  setMode(false);
+  paused = false;
+  startActivity({ ...visit, guided: true });
+}
+
+function startActivity(next) {
   clearBubble();
-  const planting = locationId === 'farm' && farmCrops.choosePlanting();
-  const point = planting && plantingPoint(data.farm.plots.find(plot => plot.id === planting.plotId));
-  const next = point
-    ? { ...planting, id: 'plant', duration: 3, point }
-    : chooseActivity(shenzhenPeriod, previousActivity, Math.random, locationId);
   previousActivity = next.id;
   activity = { ...next, phase: 'walking', remaining: next.duration };
   const target = next.point ?? places[next.id].point;
   if (Math.hypot(ctl.pet.x - target.x, ctl.pet.gy - target.y) <= 2) {
+    clearRoute();
     beginStay();
   } else if (walkOnFloor(target)) {
     if (next.id === 'desk') deskState = 'approaching';
-    if (next.id === 'plant') say('去种' + planting.name);
+    if (next.plotId) say((next.id === 'harvest' ? '去收' : '去种') + next.name);
     setStatus();
   } else {
     activity = null;
@@ -533,11 +558,20 @@ function chooseNextActivity() {
   }
 }
 
+function chooseNextActivity() {
+  const work = locationId === 'farm'
+    ? farmVisit('harvest', farmCrops.chooseHarvest()) ?? farmVisit('plant', farmCrops.choosePlanting())
+    : null;
+  startActivity(work ?? chooseActivity(shenzhenPeriod, previousActivity, Math.random, locationId));
+}
+
 function advanceFreeActivity(seconds) {
   if (!auto || bedState === 'leaving' || deskState === 'leaving' || perchState === 'descending') return;
   if (activity) {
     if (activity.phase !== 'staying') return;
-    activity.remaining = Math.max(0, activity.remaining - seconds);
+    // Finish the current walk, then head to ripe crops instead of waiting through a long rest.
+    const timeToHarvest = locationId === 'farm' && hasMatureCrops && !activity.plotId;
+    activity.remaining = timeToHarvest ? 0 : Math.max(0, activity.remaining - seconds);
     if (activity.remaining === 0) {
       activity = null;
       onFloor(chooseNextActivity);
@@ -773,16 +807,32 @@ async function init() {
       if (preview.motion) return;
       changeLocation(destination);
       seedLibrary.setAvailable(destination === 'farm');
+      cropSchedule.setAvailable(destination === 'farm');
     },
   });
-  const seedLibrary = initSeedLibrary(farmCrops.getSeeds(), data.images['farm/seed-packets.png']);
+  const seedLibrary = initSeedLibrary(
+    farmCrops.getSeeds(), data.images['farm/seed-packets.png'], farmCrops.getWarehouse()
+  );
+  cropSchedule = initCropSchedule($('#crop-schedule'), {
+    plots: data.farm.plots,
+    onSelect: farmPlots.selectById,
+    onHarvest: requestHarvest,
+    onOpenSeeds: seedLibrary.open,
+  });
+  cropSchedule.setCrops(farmCrops.getCrops());
+  cropSchedule.setAvailable(locationId === 'farm');
   farmCrops.subscribe(() => {
     seedLibrary.setSeeds(farmCrops.getSeeds());
+    seedLibrary.setWarehouse(farmCrops.getWarehouse());
+    cropSchedule.setCrops(farmCrops.getCrops());
     refreshCrops();
   });
   window.addEventListener('storage', event => {
-    if (event.storageArea === farmStorage && (event.key === FARM_CROPS_STORAGE_KEY || event.key === null)) farmCrops.reload();
+    if (event.storageArea === farmStorage && [FARM_CROPS_STORAGE_KEY, LEGACY_FARM_CROPS_STORAGE_KEY, null].includes(event.key)) {
+      farmCrops.reload();
+    }
   });
+  farmCrops.reload();
   seedLibrary.setAvailable(locationId === 'farm');
   window.SeedLibrary = { open: seedLibrary.open, close: seedLibrary.close, setSeeds: farmCrops.setSeeds };
   $('#loading').hidden=true;

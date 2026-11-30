@@ -51,6 +51,10 @@
   <div class="workspace">
     <section class="room-panel" aria-label="蓝白鲸语房间">
       <div class="room-top"><span class="room-label"><b id="location-label">她的小房间</b></span><button id="focus" class="icon-button" title="隐藏或显示控制面板" aria-label="专注看场景">⛶</button></div>
+      <div class="room-almanac">
+        <div id="room-clock"></div>
+        <section id="crop-schedule" aria-label="生长日程" hidden></section>
+      </div>
       <svg id="scene" viewBox="80 110 1880 1790" role="img" aria-label="点地面指路，点床睡觉，点书桌用电脑，点窗下软垫看天" tabindex="0">
         <defs><filter id="black-alpha"><feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0"/></filter><mask id="occlusion" x="0" y="0" width="2048" height="2048" maskUnits="userSpaceOnUse" style="mask-type:luminance"><rect width="2048" height="2048" fill="white"/><g id="occluders"></g></mask></defs>
         <g id="scene-art">
@@ -76,7 +80,6 @@
       </svg>
       <div id="loading" class="loading"><span class="spinner"></span><p>打开她的小房间…</p></div>
       <div class="room-hint"><span class="click-dot"></span><output id="farm-plot-status" aria-live="polite" aria-atomic="true"></output><span id="hint">点窗下软垫看天，点地面指路，点床或书桌互动</span></div>
-      <div id="room-clock"></div>
       <div id="room-map">
         <div class="map-actions">
           <button class="hud-button seed-btn" id="seedBtn" hidden type="button" aria-haspopup="dialog" aria-controls="seedOverlay" aria-expanded="false">
@@ -87,9 +90,8 @@
                 <path fill="#A8C3EC" d="M7 6 H25 V12 L23 13.5 L21 12 L19 13.5 L17 12 L15 13.5 L13 12 L11 13.5 L9 12 L7 13.5 Z"/>
                 <path fill="#2B4583" d="M15.2 26 V21 C15.2 19 13.8 17.6 11 17.6 C11 20 12.4 21.4 15.2 21.4 Z M16.8 26 V20 C16.8 17.6 18.4 16 21 16 C21 18.6 19.4 20.2 16.8 20.2 Z"/>
               </svg>
-              <span class="hud-button__label"><small>我的背包</small><b>种子库</b></span>
+              <span class="hud-button__label"><small>我的背包</small><b>仓库</b></span>
             </span>
-            <span class="seed-btn__badge" id="seedBadge">0</span>
           </button>
         </div>
       </div>
@@ -149,7 +151,7 @@
   </div>
   <footer><span>一方小天地，一点小陪伴。</span><span>原场景 · 原桌宠素材 <b>／</b> 本地互动演示</span></footer>
 </main>
-<dialog class="seed-overlay" id="seedOverlay" aria-labelledby="seedTitle">
+<dialog class="seed-overlay" id="seedOverlay" aria-label="我的背包">
   <section class="seed-dialog" id="seedDialog">
     <div class="seed-dialog__layer seed-dialog__layer--navy"></div>
     <div class="seed-dialog__layer seed-dialog__layer--sky"></div>
@@ -159,17 +161,37 @@
       <svg class="seed-corner seed-corner--r" aria-hidden="true"><use href="#corner"/></svg>
 
       <header class="seed-head">
-        <div class="seed-ribbon">
-          <svg aria-hidden="true"><use href="#ico-sprout"/></svg>
-          <h2 id="seedTitle">种子库</h2>
+        <div class="seed-tabs" role="tablist" aria-label="背包分类">
+          <button class="seed-tab" id="seedTabSeeds" type="button" role="tab" aria-controls="seedPanel" aria-selected="true">
+            <svg aria-hidden="true"><use href="#ico-sprout"/></svg>
+            <span>种子库</span>
+          </button>
+          <button class="seed-tab" id="seedTabWarehouse" type="button" role="tab" aria-controls="seedPanel" aria-selected="false" tabindex="-1">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 7h10l-1.2 6H4.2Z" fill="currentColor" fill-opacity=".18"/>
+              <path d="M5 7c0-3.2 6-3.2 6 0M6.5 9.5v1.7m3-1.7v1.7"/>
+            </svg>
+            <span>作物仓库</span>
+          </button>
         </div>
-        <button class="seed-close" id="seedClose" type="button" aria-label="关闭种子库">
+        <button class="seed-close" id="seedClose" type="button" aria-label="关闭背包">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6 L18 18 M18 6 L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
         </button>
       </header>
 
-      <div class="seed-body">
+      <div class="seed-body" id="seedPanel" role="tabpanel" aria-labelledby="seedTabSeeds">
         <ul class="seed-grid" id="seedGrid" role="listbox" aria-label="持有的种子"></ul>
+        <div class="warehouse-empty" id="warehouseEmpty" hidden>
+          <svg viewBox="0 0 60 48" aria-hidden="true">
+            <ellipse cx="30" cy="42" rx="22" ry="4" fill="#A8C3EC" opacity=".45"/>
+            <path d="M12 20h36l-5 20H17Z" fill="#FBF6EA" stroke="#2B4583" stroke-width="2"/>
+            <path d="M19 20c0-11 22-11 22 0" fill="none" stroke="#2B4583" stroke-width="2.2"/>
+            <path d="m22 26 1.5 9M30 26v9m8-9-1.5 9" stroke="#A8C3EC" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+          <h3>仓库里还没有成熟作物</h3>
+          <p>小鲸鱼收获成熟作物后，就会把它们存放在这里。</p>
+          <button type="button" class="warehouse-back" id="warehouseBack">去看看种子库</button>
+        </div>
         <aside class="seed-detail" id="seedDetail" aria-live="polite"></aside>
       </div>
     </div>

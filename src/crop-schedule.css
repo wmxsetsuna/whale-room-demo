@@ -1,0 +1,493 @@
+#crop-schedule {
+  --gc-navy: #2B4583;
+  --gc-cream: #FBF6EA;
+  --gc-sky: #A8C3EC;
+  --gc-sky-soft: rgba(168, 195, 236, 0.28);
+  --gc-sky-mid: rgba(168, 195, 236, 0.52);
+  --gc-shadow: drop-shadow(0 6px 14px rgba(43, 69, 131, 0.14))
+               drop-shadow(0 1px 3px rgba(43, 69, 131, 0.10));
+  align-self: flex-start;
+  width: clamp(166px, 95%, 196px);
+  margin-left: max(3px, calc((100% - 196px) / 2));
+}
+#crop-schedule,
+.gc-sched-root,
+.gc-sched-drop,
+.gc-sched-card {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+#crop-schedule[hidden], #crop-schedule [hidden], .previewing #crop-schedule {
+  display: none;
+}
+#room-clock.clock-announcing + #crop-schedule {
+  margin-top: 42%;
+}
+
+.gc-sched-root {
+  width: 100%;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: var(--gc-navy);
+  user-select: none;
+  box-sizing: border-box;
+}
+.gc-sched-root *,
+.gc-sched-root *::before,
+.gc-sched-root *::after {
+  box-sizing: border-box;
+}
+
+.gc-sched-hanger {
+  flex: none;
+  display: block;
+  width: 124px;
+  height: 10px;
+  margin: 0 auto -2px;
+  pointer-events: none;
+}
+
+.gc-sched-drop {
+  filter: var(--gc-shadow);
+}
+
+.gc-sched-card {
+  position: relative;
+  pointer-events: auto;
+  background: var(--gc-cream);
+  border-radius: 16px;
+  padding-top: 10px;
+  overflow: hidden;
+
+  -webkit-mask-image:
+    radial-gradient(circle 5.5px at 0 34px, transparent 5px, #000 5.5px),
+    radial-gradient(circle 5.5px at 100% 34px, transparent 5px, #000 5.5px);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    radial-gradient(circle 5.5px at 0 34px, transparent 5px, #000 5.5px),
+    radial-gradient(circle 5.5px at 100% 34px, transparent 5px, #000 5.5px);
+  mask-composite: intersect;
+}
+
+.gc-sched-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+  border: 1px solid rgba(168, 195, 236, 0.95);
+  pointer-events: none;
+}
+.gc-sched-card::after {
+  content: "";
+  position: absolute;
+  inset: 4px 4px 18px 4px;
+  border-radius: 12px;
+  border: 1px dashed rgba(168, 195, 236, 0.8);
+  pointer-events: none;
+}
+
+.gc-sched-header {
+  flex: none;
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px 7px;
+  margin-bottom: 6px;
+  border-bottom: 1px dashed rgba(168, 195, 236, 0.85);
+}
+.gc-sched-title-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.gc-sched-title {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  color: var(--gc-navy);
+}
+.gc-sched-badge {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--gc-navy);
+  color: var(--gc-cream);
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.gc-sched-badge.is-soft {
+  background: var(--gc-sky-mid);
+  color: var(--gc-navy);
+}
+.gc-sched-collapse-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: rgba(43, 69, 131, 0.72);
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 6px;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.gc-sched-collapse-btn:hover {
+  background: var(--gc-sky-soft);
+  color: var(--gc-navy);
+}
+
+.gc-sched-list {
+  position: relative;
+  z-index: 2;
+  padding: 0 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 176px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.gc-sched-list::-webkit-scrollbar {
+  width: 3px;
+}
+.gc-sched-list::-webkit-scrollbar-thumb {
+  background: var(--gc-sky);
+  border-radius: 999px;
+}
+
+.gc-sched-row {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+.gc-sched-row:hover {
+  background: rgba(168, 195, 236, 0.18);
+}
+.gc-sched-row.is-selected {
+  background: rgba(168, 195, 236, 0.26);
+  border-color: rgba(43, 69, 131, 0.35);
+}
+.gc-sched-row.is-selected::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--gc-navy);
+}
+.gc-sched-row.is-ready {
+  background: rgba(168, 195, 236, 0.38);
+  border-color: rgba(43, 69, 131, 0.38);
+}
+
+.gc-sched-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--gc-cream);
+  border: 1px solid var(--gc-sky);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--gc-navy);
+}
+.gc-sched-icon svg {
+  width: 20px;
+  height: 23px;
+  display: block;
+}
+
+.gc-sched-meta {
+  flex: 1;
+  min-width: 0;
+}
+.gc-sched-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.gc-sched-name-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+}
+.gc-sched-name {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--gc-navy);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gc-sched-plot {
+  font-size: 9px;
+  color: rgba(43, 69, 131, 0.6);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+.gc-sched-time {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--gc-navy);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.gc-sched-select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.gc-sched-select:hover { background: transparent; }
+#crop-schedule button:focus-visible {
+  outline: 2px solid var(--gc-navy);
+  outline-offset: -2px;
+}
+#crop-schedule .gc-sched-pill.is-navy:focus-visible,
+#crop-schedule .gc-sched-harvest-btn:focus-visible,
+#crop-schedule .gc-sched-empty-btn:focus-visible {
+  outline-color: var(--gc-cream);
+}
+.gc-sched-harvest-btn {
+  position: relative;
+  z-index: 1;
+  appearance: none;
+  border: none;
+  background: var(--gc-navy);
+  color: var(--gc-cream);
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+.gc-sched-harvest-btn:hover {
+  background: var(--gc-navy);
+  transform: scale(1.05);
+}
+.gc-sched-empty-btn:hover { background: var(--gc-navy); }
+
+.gc-sched-track {
+  margin-top: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--gc-sky-mid);
+  overflow: hidden;
+}
+.gc-sched-fill {
+  position: relative;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--gc-navy);
+  transition: width 0.35s ease;
+}
+.gc-sched-fill.is-growing::after {
+  content: "";
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2.5px;
+  height: 2.5px;
+  border-radius: 50%;
+  background: var(--gc-cream);
+}
+
+.gc-sched-frieze {
+  flex: none;
+  display: block;
+  width: 100%;
+  height: 24px;
+  margin-top: 4px;
+}
+
+.gc-sched-pill {
+  pointer-events: auto;
+  width: 100%;
+  appearance: none;
+  border: none;
+  padding: 8px 11px;
+  border-radius: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.16s ease, filter 0.16s ease;
+  -webkit-mask-image:
+    radial-gradient(circle 4.5px at 0 50%, transparent 4px, #000 4.5px),
+    radial-gradient(circle 4.5px at 100% 50%, transparent 4px, #000 4.5px);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    radial-gradient(circle 4.5px at 0 50%, transparent 4px, #000 4.5px),
+    radial-gradient(circle 4.5px at 100% 50%, transparent 4px, #000 4.5px);
+  mask-composite: intersect;
+}
+.gc-sched-pill:hover {
+  transform: translateY(-1px);
+}
+.gc-sched-pill.is-cream {
+  background: var(--gc-cream);
+  color: var(--gc-navy);
+  box-shadow: inset 0 0 0 1px rgba(168, 195, 236, 0.95);
+}
+.gc-sched-pill.is-navy {
+  background: var(--gc-navy);
+  color: var(--gc-cream);
+  box-shadow: inset 0 0 0 1px rgba(251, 246, 234, 0.45);
+}
+.gc-sched-pill-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.gc-sched-pill-sub {
+  display: block;
+  font-size: 9px;
+  opacity: 0.72;
+  line-height: 1.2;
+}
+.gc-sched-pill-main {
+  display: block;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.gc-sched-pill-tag {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--gc-sky);
+  color: var(--gc-navy);
+  font-size: 9.5px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+.gc-sched-pill-arrow {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--gc-sky-soft);
+  color: var(--gc-navy);
+  font-size: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.gc-sched-empty {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  position: relative;
+  z-index: 2;
+  padding: 16px 14px 12px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.gc-sched-empty-title {
+  margin-top: 6px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--gc-navy);
+}
+.gc-sched-empty-desc {
+  margin-top: 3px;
+  font-size: 10px;
+  line-height: 1.45;
+  color: rgba(43, 69, 131, 0.68);
+}
+.gc-sched-empty-btn {
+  margin-top: 10px;
+  appearance: none;
+  border: none;
+  background: var(--gc-navy);
+  color: var(--gc-cream);
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Keep the garden tappable by giving narrow layouts their own HUD space. */
+@container (max-width: 700px) {
+  .farm-scene:not(.previewing) .room-almanac {
+    position: relative;
+    inset: auto;
+    margin: 43px 0 0 1.667%;
+  }
+  .farm-scene:not(.previewing) #scene {
+    margin-top: max(-80px, -12cqw);
+  }
+  #crop-schedule { width: 196px; }
+  #crop-schedule[data-expanded="false"] { width: max(145px, 100%); }
+  .gc-sched-hanger {
+    width: clamp(85px, 18cqw, 110px);
+    margin-inline: 0;
+  }
+  .gc-sched-list { max-height: 160px; }
+}
+@container (min-width: 462px) and (max-width: 700px) {
+  .farm-scene:not(.previewing) .room-almanac {
+    position: absolute;
+    inset: 52px auto 61px 1.667%;
+    margin: 0;
+  }
+  .farm-scene:not(.previewing) #scene {
+    width: calc(100% - 145px);
+    min-height: 360px;
+    margin: 0 0 62px 145px;
+  }
+  #crop-schedule { width: 170px; }
+}
+@media (min-width: 741px) and (max-height: 660px) {
+  .farm-scene .room-almanac {
+    --room-clock-size: clamp(95px, 21vh, 135px);
+  }
+  .farm-scene #scene { min-height: 360px; }
+}
+@media (pointer: coarse) {
+  .gc-sched-row, .gc-sched-pill { min-height: 44px; }
+  .gc-sched-harvest-btn, .gc-sched-collapse-btn, .gc-sched-empty-btn { min-height: 30px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #crop-schedule *, #crop-schedule *::before, #crop-schedule *::after { transition: none; }
+}

@@ -1,12 +1,23 @@
-#room-clock {
-  --clock-paper: #fbf7ee;
-  --clock-blue: #9dbae4;
-  --clock-navy: #2c4a86;
+.room-almanac {
   position: absolute;
   z-index: 2;
   top: clamp(43px, 11%, 76px);
   left: 1.667%;
+  bottom: 58px;
   width: var(--room-clock-size, clamp(94px, 19.26%, 225px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+
+#room-clock {
+  --clock-paper: #fbf7ee;
+  --clock-blue: #9dbae4;
+  --clock-navy: #2c4a86;
+  position: relative;
+  flex: none;
+  width: 100%;
   font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
   pointer-events: none;
   user-select: none;

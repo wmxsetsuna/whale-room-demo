@@ -49,7 +49,7 @@ const result=await esbuild.build({entryPoints:[path.join(root,'src/app.js')],bun
 const js=result.outputFiles[0].text.replaceAll('</script','<\\/script');
 const data=JSON.stringify({scene,farm,model,images,deskSeat,furnitureFlash}).replaceAll('<','\\u003c');
 const template=await read('index.template.html');
-const styles=await Promise.all(['src/style.css','src/room-clock.css','src/room-map.css','src/seed-library.css'].map(read));
+const styles=await Promise.all(['src/style.css','src/room-clock.css','src/room-map.css','src/seed-library.css','src/crop-schedule.css'].map(read));
 const html=template.replace('/* STYLE */',()=>styles.join('\n')).replace('/* DATA */',()=>`window.ROOM_DATA=${data};`).replace('/* APP */',()=>js);
 await fs.writeFile(path.join(root,'蓝白鲸语-行走Demo.html'),html);
 console.log(`Built offline demo (${(Buffer.byteLength(html)/1024/1024).toFixed(2)} MB).`);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { createFarmCrops } from '../src/farm-crops.js';
+import { createFarmCrops, FARM_CROPS_STORAGE_KEY, LEGACY_FARM_CROPS_STORAGE_KEY } from '../src/farm-crops.js';
 
 const config = JSON.parse(readFileSync(new URL('../assets/farm/seeds.json', import.meta.url), 'utf8'));
 const { plots } = JSON.parse(readFileSync(new URL('../assets/farm/scene.json', import.meta.url), 'utf8'));
@@ -123,4 +123,163 @@ test('a failed save keeps the crop and its inventory debit together on later rel
   local.reload();
   assert.deepEqual(local.getCrops().map(crop => crop.plotId), [plotIds[0]]);
   assert.equal(local.getSeeds()[0].count, 2);
+});
+
+test('only mature crops can be harvested, then the empty plot can use the remaining seeds', () => {
+  let time = 1_000_000;
+  const storage = memoryStorage();
+  const seeds = [seed('pea', 5)];
+  const plot = plotIds[0];
+  const options = { storage, now: () => time };
+  const farm = createFarmCrops(seeds, [plot], options);
+  const crop = farm.plant(plot, 'pea');
+  time += 24 * hour - 1;
+  assert.equal(farm.chooseHarvest(), null);
+  assert.equal(farm.harvest(plot, crop.plantedAt, crop.plantingId), null);
+  time++;
+  const ripe = farm.chooseHarvest();
+  assert.equal(ripe.plotId, plot);
+  assert.deepEqual(farm.harvest(plot, ripe.plantedAt, ripe.plantingId), ripe);
+  assert.deepEqual(farm.getCrops(), []);
+  assert.equal(farm.getSeeds()[0].count, 2);
+  assert.equal(farm.harvest(plot, ripe.plantedAt, ripe.plantingId), null);
+  const reopened = createFarmCrops(seeds, [plot], options);
+  const next = reopened.choosePlanting();
+  assert.equal(reopened.plant(next.plotId, next.seedId).count, 2);
+  time += 24 * hour;
+  const final = reopened.chooseHarvest();
+  assert.equal(reopened.harvest(plot, final.plantedAt, final.plantingId).count, 2);
+  assert.equal(reopened.getSeeds()[0].count, 0);
+  assert.equal(reopened.chooseHarvest(), null);
+  assert.equal(reopened.choosePlanting(), null);
+  const empty = createFarmCrops(seeds, [plot], options);
+  assert.equal(empty.getSeeds()[0].count, 0);
+  assert.deepEqual(empty.getCrops(), []);
+});
+
+test('harvesting an original array save preserves other crops and both old and replacement stock', () => {
+  const storage = memoryStorage();
+  const old = [
+    { plotId: plotIds[0], seedId: 'pea', name: 'pea', icon: 'pea', days: 1, count: 3, plantedAt: 0 },
+    { plotId: plotIds[1], seedId: 'pea', name: 'pea', icon: 'pea', days: 1, count: 2, plantedAt: 24 * hour },
+  ];
+  storage.setItem(LEGACY_FARM_CROPS_STORAGE_KEY, JSON.stringify(old));
+  const options = { storage, now: () => 24 * hour };
+  const farm = createFarmCrops([seed('pea', 7)], plotIds, options);
+  assert.equal(farm.getSeeds()[0].count, 2);
+  farm.setSeeds([seed('pea', 1)]);
+  const ripe = farm.chooseHarvest();
+  farm.harvest(ripe.plotId, ripe.plantedAt, ripe.plantingId);
+  assert.equal(farm.getWarehouse()[0].count, 3);
+  assert.equal(farm.getWarehouse()[0].lastHarvestAt, 24 * hour);
+  assert.equal(farm.getSeeds()[0].count, 1);
+  assert.deepEqual(farm.getCrops().map(c => c.plotId), [plotIds[1]]);
+  assert.equal(farm.plant(plotIds[0], 'pea').count, 1);
+  const reopened = createFarmCrops([seed('pea', 10)], plotIds, options);
+  assert.equal(reopened.getSeeds()[0].count, 4);
+  assert.equal(reopened.chooseHarvest(), null);
+});
+
+test('a still-open legacy page can update the old save until migration but cannot overwrite the new one', () => {
+  const storage = memoryStorage();
+  const seeds = [seed('pea', 4)];
+  const options = { storage, now: () => 24 * hour };
+  const farm = createFarmCrops(seeds, plotIds, options);
+  const ripe = { plotId: plotIds[0], seedId: 'pea', name: 'pea', icon: 'pea', days: 1, count: 3, plantedAt: 0 };
+  storage.setItem(LEGACY_FARM_CROPS_STORAGE_KEY, JSON.stringify([ripe]));
+  farm.reload();
+  assert.equal(farm.chooseHarvest().count, 3);
+  assert.equal(storage.getItem(FARM_CROPS_STORAGE_KEY), null);
+  const visit = farm.chooseHarvest();
+  farm.harvest(visit.plotId, visit.plantedAt, visit.plantingId);
+  const saved = storage.getItem(FARM_CROPS_STORAGE_KEY);
+  assert.ok(saved);
+  storage.setItem(LEGACY_FARM_CROPS_STORAGE_KEY, JSON.stringify([ripe, { ...ripe, plotId: plotIds[1], count: 1 }]));
+  farm.reload();
+  const reopened = createFarmCrops(seeds, plotIds, options);
+  for (const page of [farm, reopened]) {
+    assert.deepEqual(page.getCrops(), []);
+    assert.equal(page.getSeeds()[0].count, 1);
+  }
+  assert.equal(storage.getItem(FARM_CROPS_STORAGE_KEY), saved);
+});
+
+test('a stale harvest cannot remove a new crop on the same plot even at the same time', () => {
+  const plot = plotIds[0];
+  const seeds = [seed('instant', 6, 0)];
+  const options = { storage: memoryStorage(), now: () => 42 };
+  const first = createFarmCrops(seeds, [plot], options);
+  first.plant(plot, 'instant');
+  const visit = first.chooseHarvest();
+  const second = createFarmCrops(seeds, [plot], options);
+  second.harvest(plot, visit.plantedAt, visit.plantingId);
+  const replacement = second.plant(plot, 'instant');
+  assert.equal(replacement.plantedAt, visit.plantedAt);
+  assert.notEqual(replacement.plantingId, visit.plantingId);
+  assert.equal(first.harvest(plot, visit.plantedAt, visit.plantingId), null);
+  assert.deepEqual(first.getCrops(), [replacement]);
+  assert.equal(first.getSeeds()[0].count, 0);
+});
+
+test('warehouse counts only completed harvests, tracks the actual visit time and survives reloads', () => {
+  const storage = memoryStorage();
+  let time = 1;
+  const options = { storage, now: () => time };
+  const seeds = [seed('pea', 5), seed('tomato', 2, 0)];
+  const first = createFarmCrops(seeds, plotIds, options);
+  const second = createFarmCrops(seeds, plotIds, options);
+  const entries = farm => farm.getWarehouse().map(({ id, count, totalHarvested, lastHarvestAt }) =>
+    [id, count, totalHarvested, lastHarvestAt]);
+  const crop = first.plant(plotIds[0], 'pea');
+  const other = first.plant(plotIds[1], 'tomato');
+  assert.equal(first.harvest(crop.plotId, crop.plantedAt, crop.plantingId), null);
+  time = 30 * hour;
+  first.chooseHarvest();
+  assert.deepEqual(entries(first), [['pea', 0, 0, null], ['tomato', 0, 0, null]]);
+  second.harvest(crop.plotId, crop.plantedAt, crop.plantingId);
+  assert.equal(first.harvest(crop.plotId, crop.plantedAt, crop.plantingId), null);
+  assert.deepEqual(entries(first), [['pea', 3, 3, time], ['tomato', 0, 0, null]]);
+  first.harvest(other.plotId, other.plantedAt, other.plantingId);
+  const last = second.plant(crop.plotId, 'pea');
+  time += 25 * hour;
+  second.harvest(last.plotId, last.plantedAt, last.plantingId);
+  first.reload();
+  assert.deepEqual(entries(first), [['pea', 5, 5, time], ['tomato', 2, 2, 30 * hour]]);
+  const reopened = createFarmCrops(seeds, plotIds, options);
+  assert.deepEqual(reopened.getWarehouse(), first.getWarehouse());
+  assert.deepEqual(reopened.getSeeds().map(s => s.count), [0, 0]);
+});
+
+test('numeric v2 totals keep unknown dates and retired varieties remain identifiable after harvest', () => {
+  const storage = memoryStorage();
+  const seeds = [{ ...seed('pea', 8), name: '豌豆', icon: 'cabbage' }];
+  const ripe = { plotId: plotIds[0], seedId: 'old', name: '老品种', icon: 'carrot', count: 2, days: 0, plantedAt: 0 };
+  const old = { version: 2, crops: [ripe], harvested: { pea: 4, old: 3, missing: 1 } };
+  storage.setItem(FARM_CROPS_STORAGE_KEY, JSON.stringify(old));
+  const options = { storage, now: () => 42 };
+  const farm = createFarmCrops(seeds, plotIds, options);
+  const summary = page => page.getWarehouse().map(({ id, name, icon, count, lastHarvestAt }) =>
+    [id, name, icon, count, lastHarvestAt]);
+  assert.deepEqual(summary(farm), [
+    ['pea', '豌豆', 'cabbage', 4, null], ['old', '老品种', 'carrot', 3, null], ['missing', 'missing', 'missing', 1, null],
+  ]);
+  assert.equal(farm.getSeeds()[0].count, 4);
+  const visit = farm.chooseHarvest();
+  farm.harvest(visit.plotId, visit.plantedAt, visit.plantingId);
+  const reopened = createFarmCrops([], plotIds, options);
+  assert.deepEqual(summary(reopened), [
+    ['pea', '豌豆', 'cabbage', 4, null], ['old', '老品种', 'carrot', 5, 42], ['missing', 'missing', 'missing', 1, null],
+  ]);
+  assert.deepEqual(reopened.getCrops(), []);
+  // A v2 tab can still use the same totals. Its next save lacks the new optional metadata.
+  const saved = JSON.parse(storage.getItem(FARM_CROPS_STORAGE_KEY));
+  assert.deepEqual(saved.harvested, { pea: 4, old: 5, missing: 1 });
+  delete saved.harvestDetails;
+  saved.harvested.pea += 1;
+  storage.setItem(FARM_CROPS_STORAGE_KEY, JSON.stringify(saved));
+  farm.reload();
+  const [pea, retired] = farm.getWarehouse();
+  assert.equal(pea.count, 5);
+  assert.equal(retired.count, 5);
+  assert.equal(retired.lastHarvestAt, null);
 });

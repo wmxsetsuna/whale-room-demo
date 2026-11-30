@@ -10,6 +10,30 @@ const plantingOffsets = [
   [[46, -9], [-45, -5], [2, 23]],
 ];
 
+function cropFrame(icon, seedId, stage) {
+  let row = spriteRows.indexOf(icon);
+  if (row < 0) row = spriteRows.indexOf(seedId);
+  // Unillustrated varieties mature into a larger version of the leafy rosette.
+  const genericMature = row < 0 && stage === 3;
+  if (row < 0) row = spriteRows.indexOf('cabbage');
+  const column = genericMature ? 1 : stage - 1;
+  return {
+    viewBox: [column * cellWidth, row * cellHeight, cellWidth, cellHeight].join(' '),
+    scale: genericMature ? .94 : stageScales[stage - 1],
+    baseline: row === 2 && column === 2 ? 149 : 138,
+  };
+}
+
+export function matureCropSVG(icon, seedId) {
+  const { viewBox } = cropFrame(icon, seedId, 3);
+  // Clip the atlas cell before fitting the illustration into a card or detail panel.
+  return `<svg class="warehouse-crop-art" aria-hidden="true" viewBox="0 0 ${cellWidth} ${cellHeight}">
+    <svg width="${cellWidth}" height="${cellHeight}" viewBox="${viewBox}" overflow="hidden">
+      <use href="#farm-growth-sheet"/>
+    </svg>
+  </svg>`;
+}
+
 export function initFarmCropView(scene, plots, spriteSheet) {
   function append(parent, tag, attrs = {}) {
     const node = scene.ownerDocument.createElementNS(scene.namespaceURI, tag);
@@ -32,25 +56,17 @@ export function initFarmCropView(scene, plots, spriteSheet) {
     for (const { plotId, icon, seedId, stage, count } of planted) {
       const center = centers.get(plotId);
       if (!center) continue;
-      let row = spriteRows.indexOf(icon);
-      if (row < 0) row = spriteRows.indexOf(seedId);
-      // Custom varieties can reuse a known icon. Unillustrated varieties
-      // grow into a larger, leafy rosette from the same watercolor sheet.
-      const generic = row < 0;
-      if (generic) row = spriteRows.indexOf('cabbage');
-      const column = generic && stage === 3 ? 1 : stage - 1;
-      const scale = generic && stage === 3 ? .94 : stageScales[stage - 1];
+      const frame = cropFrame(icon, seedId, stage);
       for (const [dx, dy] of plantingOffsets[count]) {
-        plants.push({ plotId, seedId, stage, row, column, scale, x: center.x + dx, y: center.y + dy });
+        plants.push({ plotId, seedId, stage, ...frame, x: center.x + dx, y: center.y + dy });
       }
     }
     plants.sort((a, b) => a.y - b.y);
     shadows.replaceChildren();
     leaves.replaceChildren();
     mask.replaceChildren();
-    occluders = plants.map(({ plotId, seedId, stage, row, column, scale, x, y }, index) => {
+    occluders = plants.map(({ plotId, seedId, stage, viewBox, baseline, scale, x, y }, index) => {
       append(shadows, 'ellipse', { cx: x, cy: y, rx: 8 * stage, ry: 2 * stage });
-      const baseline = row === 2 && column === 2 ? 149 : 138;
       const plant = append(leaves, 'g', {
         id: 'farm-plant-' + index,
         'data-crop-plot': plotId, 'data-seed-id': seedId, 'data-stage': stage,
@@ -58,7 +74,7 @@ export function initFarmCropView(scene, plots, spriteSheet) {
       const frame = append(plant, 'svg', {
         x: x - cellWidth / 2 * scale, y: y - baseline * scale,
         width: cellWidth * scale, height: cellHeight * scale,
-        viewBox: [column * cellWidth, row * cellHeight, cellWidth, cellHeight].join(' '),
+        viewBox,
         overflow: 'hidden',
       });
       append(frame, 'use', { href: '#farm-growth-sheet' });

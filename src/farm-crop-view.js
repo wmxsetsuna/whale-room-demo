@@ -34,6 +34,23 @@ export function matureCropSVG(icon, seedId) {
   </svg>`;
 }
 
+// The farm and living room can be visited in either order. Both use the
+// original atlas in the scene's always-visible defs, including journal cards.
+export function ensureCropSheet(scene, spriteSheet) {
+  const defs = scene.querySelector('defs');
+  if (defs.querySelector('#farm-growth-sheet')) return;
+  const sheet = scene.ownerDocument.createElementNS(scene.namespaceURI, 'image');
+  sheet.id = 'farm-growth-sheet';
+  sheet.setAttribute('width', cellWidth * 3);
+  sheet.setAttribute('height', cellHeight * spriteRows.length);
+  sheet.setAttribute('href', spriteSheet);
+  defs.append(sheet);
+}
+
+export function matureCropViewBox(icon, seedId) {
+  return cropFrame(icon, seedId, 3).viewBox;
+}
+
 export function initFarmCropView(scene, plots, spriteSheet) {
   function append(parent, tag, attrs = {}) {
     const node = scene.ownerDocument.createElementNS(scene.namespaceURI, tag);
@@ -43,7 +60,7 @@ export function initFarmCropView(scene, plots, spriteSheet) {
   }
 
   const defs = scene.querySelector('defs');
-  append(defs, 'image', { id: 'farm-growth-sheet', width: 672, height: 960, href: spriteSheet });
+  ensureCropSheet(scene, spriteSheet);
   const crops = append(defs, 'g', { id: 'farm-crops', 'pointer-events': 'none' });
   const shadows = append(crops, 'g', { fill: '#524b39', opacity: .19 });
   const leaves = append(crops, 'g');

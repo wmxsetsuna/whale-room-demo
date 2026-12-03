@@ -52,7 +52,7 @@ let floorEdges = edges(FLOOR);
 let obstacleEdges = OBSTACLES.map(o => edges(o.polygon));
 let margin2 = CLEARANCE * CLEARANCE;
 
-function inside(p, polygon) {
+export function pointInPolygon(p, polygon) {
   let hit = false;
   for (let i=0,j=polygon.length-1; i<polygon.length; j=i++) {
     const [xi,yi] = polygon[i], [xj,yj] = polygon[j];
@@ -87,10 +87,10 @@ function segmentDistance2(a,b,c,d) {
 /** Whether the pet's foot anchor has the active scene's clearance from solid geometry. */
 export function isWalkable(point) {
   const p=asPoint(point);
-  if (!finite(p)||!inside(p,FLOOR)) return false;
+  if (!finite(p)||!pointInPolygon(p,FLOOR)) return false;
   if (floorEdges.some(([a,b])=>pointSegmentDistance2(p,a,b)<margin2)) return false;
   for (let i=0;i<OBSTACLES.length;i++) {
-    if (inside(p,OBSTACLES[i].polygon)) return false;
+    if (pointInPolygon(p,OBSTACLES[i].polygon)) return false;
     if (obstacleEdges[i].some(([a,b])=>pointSegmentDistance2(p,a,b)<margin2)) return false;
   }
   return true;

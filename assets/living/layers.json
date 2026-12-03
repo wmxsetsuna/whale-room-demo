@@ -1,0 +1,374 @@
+{
+  "width": 2048,
+  "height": 2048,
+  "layers": [
+    {
+      "id": "sofa",
+      "name": "云朵沙发与鲸鱼抱枕",
+      "file": "layers/sofa.png",
+      "x": 417,
+      "y": 835,
+      "width": 596,
+      "height": 459
+    },
+    {
+      "id": "tea-table",
+      "name": "茶几与瓷托盘",
+      "file": "layers/tea-table.png",
+      "x": 836,
+      "y": 1167,
+      "width": 444,
+      "height": 208
+    },
+    {
+      "id": "phonograph",
+      "name": "留声机、边桌与蕨类盆栽",
+      "file": "layers/phonograph.png",
+      "x": 189,
+      "y": 968,
+      "width": 243,
+      "height": 420
+    },
+    {
+      "id": "aquarium",
+      "name": "鲸鱼水族展示柜",
+      "file": "layers/aquarium.png",
+      "x": 976,
+      "y": 496,
+      "width": 281,
+      "height": 598
+    },
+    {
+      "id": "fireplace",
+      "name": "壁炉与台面摆件",
+      "file": "layers/fireplace.png",
+      "x": 1321,
+      "y": 910,
+      "width": 462,
+      "height": 413
+    },
+    {
+      "id": "floor-lamp",
+      "name": "天鹅颈落地灯",
+      "file": "layers/floor-lamp.png",
+      "x": 1243,
+      "y": 669,
+      "width": 170,
+      "height": 462
+    }
+  ],
+  "alignment": {
+    "anchor": "day.png",
+    "units": "pixels on the delivered 2048 x 2048 canvas",
+    "generation": "ImageGen produced 1254 x 1254 source paintings. Dusk and dawn are separate edits of the day anchor. Registered lighting and source edge detail were composited before Lanczos resampling to 2048 x 2048.",
+    "method": "149 fixed structural landmarks across 11 regions. Match 47 x 47 patches of locally normalized gradient magnitude and unsigned orientation in a +/-16 px window. Estimate subpixel displacement with a quadratic peak fit. Retain bidirectionally consistent, unambiguous matches. Report Euclidean displacement for retained matches.",
+    "matchCriteria": {
+      "minimumForwardAndReverseCorrelation": 0.54,
+      "minimumPeakMargin": 0.035,
+      "maximumForwardReverseDisagreementPx": 0.85
+    },
+    "floorMethod": "Independent 1D check across 12 visible wood-plank seams. Average along 47 px of each plank and search +/-4 px along its normal. This resolves position across a low-contrast straight seam.",
+    "scope": "Sampled estimates cover the shell, window, curtains, molding, all six furniture layers, projection frame, rug and floor. Blank fields, moving sky content and painted glow shapes are not structural landmarks. Unmatched patches are excluded from the reported distributions.",
+    "pairs": {
+      "day-dusk": {
+        "attempted": 149,
+        "matched": 146,
+        "medianPx": 0.022,
+        "p95Px": 0.152,
+        "maxPx": 0.506,
+        "regions": {
+          "room shell": {
+            "attempted": 11,
+            "matched": 11,
+            "medianPx": 0.018,
+            "p95Px": 0.049,
+            "maxPx": 0.051
+          },
+          "window, curtain and molding": {
+            "attempted": 20,
+            "matched": 17,
+            "medianPx": 0.024,
+            "p95Px": 0.263,
+            "maxPx": 0.506
+          },
+          "sofa": {
+            "attempted": 16,
+            "matched": 16,
+            "medianPx": 0.053,
+            "p95Px": 0.147,
+            "maxPx": 0.175
+          },
+          "tea-table": {
+            "attempted": 11,
+            "matched": 11,
+            "medianPx": 0.053,
+            "p95Px": 0.154,
+            "maxPx": 0.205
+          },
+          "phonograph": {
+            "attempted": 15,
+            "matched": 15,
+            "medianPx": 0.025,
+            "p95Px": 0.091,
+            "maxPx": 0.127
+          },
+          "aquarium": {
+            "attempted": 14,
+            "matched": 14,
+            "medianPx": 0.023,
+            "p95Px": 0.178,
+            "maxPx": 0.302
+          },
+          "fireplace": {
+            "attempted": 15,
+            "matched": 15,
+            "medianPx": 0.041,
+            "p95Px": 0.263,
+            "maxPx": 0.426
+          },
+          "floor-lamp": {
+            "attempted": 11,
+            "matched": 11,
+            "medianPx": 0.032,
+            "p95Px": 0.115,
+            "maxPx": 0.157
+          },
+          "projection frame": {
+            "attempted": 9,
+            "matched": 9,
+            "medianPx": 0.014,
+            "p95Px": 0.035,
+            "maxPx": 0.037
+          },
+          "rug": {
+            "attempted": 15,
+            "matched": 15,
+            "medianPx": 0.01,
+            "p95Px": 0.029,
+            "maxPx": 0.038
+          },
+          "wood floor": {
+            "attempted": 12,
+            "matched": 12,
+            "medianPx": 0.01,
+            "p95Px": 0.027,
+            "maxPx": 0.037
+          }
+        },
+        "floorSeamNormal": {
+          "attempted": 12,
+          "matched": 12,
+          "medianPx": 0.002,
+          "p95Px": 0.009,
+          "maxPx": 0.012
+        },
+        "maximumPatch": {
+          "region": "window, curtain and molding",
+          "x": 707,
+          "y": 582
+        }
+      },
+      "day-dawn": {
+        "attempted": 149,
+        "matched": 141,
+        "medianPx": 0.034,
+        "p95Px": 0.211,
+        "maxPx": 0.65,
+        "regions": {
+          "room shell": {
+            "attempted": 11,
+            "matched": 11,
+            "medianPx": 0.076,
+            "p95Px": 0.276,
+            "maxPx": 0.288
+          },
+          "window, curtain and molding": {
+            "attempted": 20,
+            "matched": 16,
+            "medianPx": 0.022,
+            "p95Px": 0.171,
+            "maxPx": 0.377
+          },
+          "sofa": {
+            "attempted": 16,
+            "matched": 16,
+            "medianPx": 0.064,
+            "p95Px": 0.197,
+            "maxPx": 0.211
+          },
+          "tea-table": {
+            "attempted": 11,
+            "matched": 11,
+            "medianPx": 0.032,
+            "p95Px": 0.199,
+            "maxPx": 0.258
+          },
+          "phonograph": {
+            "attempted": 15,
+            "matched": 15,
+            "medianPx": 0.042,
+            "p95Px": 0.079,
+            "maxPx": 0.111
+          },
+          "aquarium": {
+            "attempted": 14,
+            "matched": 14,
+            "medianPx": 0.026,
+            "p95Px": 0.351,
+            "maxPx": 0.65
+          },
+          "fireplace": {
+            "attempted": 15,
+            "matched": 15,
+            "medianPx": 0.037,
+            "p95Px": 0.171,
+            "maxPx": 0.3
+          },
+          "floor-lamp": {
+            "attempted": 11,
+            "matched": 9,
+            "medianPx": 0.047,
+            "p95Px": 0.133,
+            "maxPx": 0.14
+          },
+          "projection frame": {
+            "attempted": 9,
+            "matched": 9,
+            "medianPx": 0.052,
+            "p95Px": 0.063,
+            "maxPx": 0.064
+          },
+          "rug": {
+            "attempted": 15,
+            "matched": 15,
+            "medianPx": 0.019,
+            "p95Px": 0.051,
+            "maxPx": 0.06
+          },
+          "wood floor": {
+            "attempted": 12,
+            "matched": 10,
+            "medianPx": 0.011,
+            "p95Px": 0.026,
+            "maxPx": 0.031
+          }
+        },
+        "floorSeamNormal": {
+          "attempted": 12,
+          "matched": 12,
+          "medianPx": 0.003,
+          "p95Px": 0.018,
+          "maxPx": 0.021
+        },
+        "maximumPatch": {
+          "region": "aquarium",
+          "x": 1251,
+          "y": 657
+        }
+      },
+      "dusk-dawn": {
+        "attempted": 149,
+        "matched": 140,
+        "medianPx": 0.031,
+        "p95Px": 0.266,
+        "maxPx": 0.506,
+        "regions": {
+          "room shell": {
+            "attempted": 11,
+            "matched": 11,
+            "medianPx": 0.05,
+            "p95Px": 0.288,
+            "maxPx": 0.31
+          },
+          "window, curtain and molding": {
+            "attempted": 20,
+            "matched": 17,
+            "medianPx": 0.031,
+            "p95Px": 0.264,
+            "maxPx": 0.403
+          },
+          "sofa": {
+            "attempted": 16,
+            "matched": 16,
+            "medianPx": 0.031,
+            "p95Px": 0.106,
+            "maxPx": 0.15
+          },
+          "tea-table": {
+            "attempted": 11,
+            "matched": 11,
+            "medianPx": 0.051,
+            "p95Px": 0.248,
+            "maxPx": 0.275
+          },
+          "phonograph": {
+            "attempted": 15,
+            "matched": 15,
+            "medianPx": 0.032,
+            "p95Px": 0.162,
+            "maxPx": 0.379
+          },
+          "aquarium": {
+            "attempted": 14,
+            "matched": 14,
+            "medianPx": 0.024,
+            "p95Px": 0.243,
+            "maxPx": 0.278
+          },
+          "fireplace": {
+            "attempted": 15,
+            "matched": 15,
+            "medianPx": 0.065,
+            "p95Px": 0.216,
+            "maxPx": 0.349
+          },
+          "floor-lamp": {
+            "attempted": 11,
+            "matched": 10,
+            "medianPx": 0.035,
+            "p95Px": 0.351,
+            "maxPx": 0.506
+          },
+          "projection frame": {
+            "attempted": 9,
+            "matched": 9,
+            "medianPx": 0.051,
+            "p95Px": 0.063,
+            "maxPx": 0.067
+          },
+          "rug": {
+            "attempted": 15,
+            "matched": 15,
+            "medianPx": 0.022,
+            "p95Px": 0.054,
+            "maxPx": 0.061
+          },
+          "wood floor": {
+            "attempted": 12,
+            "matched": 7,
+            "medianPx": 0.011,
+            "p95Px": 0.018,
+            "maxPx": 0.018
+          }
+        },
+        "floorSeamNormal": {
+          "attempted": 12,
+          "matched": 12,
+          "medianPx": 0.003,
+          "p95Px": 0.016,
+          "maxPx": 0.02
+        },
+        "maximumPatch": {
+          "region": "floor-lamp",
+          "x": 1308,
+          "y": 681
+        }
+      }
+    }
+  },
+  "cutoutVerification": {
+    "rgbMaxChannelDifferenceVsDayForNonzeroAlpha": 0,
+    "tightAlphaBoundsVerified": true,
+    "maximumSummedAlphaAtSharedContours": 255
+  }
+}

@@ -14,7 +14,7 @@ const foreground = [
 ];
 
 // Beside a tall prop, use the closest end of its base for the depth comparison.
-function propFrontEdge(points) {
+export function propFrontEdge(points) {
   const xs = points.map(([x]) => x);
   const left = Math.min(...xs), right = Math.max(...xs);
   return x => {

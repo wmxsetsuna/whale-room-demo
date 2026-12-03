@@ -21,7 +21,7 @@ function alphaAt(mask, x, y) {
 }
 
 // Read the alpha channels once, in the same front-to-back order as the PSD.
-export async function createFurnitureHitTest(sceneManifest, images) {
+export async function createFurnitureHitTest(sceneManifest, images, directory = 'scene', targets = interactiveIds) {
   const topFirst = sceneManifest.verification?.layerOrder === 'top-to-bottom';
   const layers = [...sceneManifest.furniture].sort((a, b) =>
     topFirst ? a.index - b.index : b.index - a.index);
@@ -29,7 +29,7 @@ export async function createFurnitureHitTest(sceneManifest, images) {
   const masks = [];
 
   for (const { id, file, x, y, width, height } of layers) {
-    const mask = await readAlpha(canvas, images[`scene/${file}`], width, height);
+    const mask = await readAlpha(canvas, images[`${directory}/${file}`], width, height);
     masks.push({ id, x, y, ...mask });
   }
   canvas.width = 0;
@@ -39,7 +39,7 @@ export async function createFurnitureHitTest(sceneManifest, images) {
     for (const mask of masks) {
       const opacity = alphaAt(mask, point.x - mask.x, point.y - mask.y);
       if (opacity === 0) continue;
-      if (interactiveIds.has(mask.id) && visibility * opacity >= 127.5) return mask.id;
+      if (targets.has(mask.id) && visibility * opacity >= 127.5) return mask.id;
       // The chair back can hide a desk pixel even though the chair has no action.
       visibility *= 1 - opacity / 255;
       if (visibility < 0.5) break;

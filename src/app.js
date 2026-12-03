@@ -3,7 +3,7 @@ import { createRig } from '../vendor/kit/rig.js';
 import { createWhaleFigure } from '../vendor/whale/figure.js';
 import { shenzhenSunSchedule } from './shenzhen-sun.js';
 import { initRoomClock } from './room-clock.js';
-import { initRoomMap } from './room-map.js';
+import { initRoomMap, nextTravel } from './room-map.js';
 import { initSeedLibrary } from './seed-library.js';
 import { initCropSchedule } from './crop-schedule.js';
 import { createFarmCrops, FARM_CROPS_STORAGE_KEY, LEGACY_FARM_CROPS_STORAGE_KEY } from './farm-crops.js';
@@ -13,8 +13,12 @@ import { createAtlasPlayer } from './atlas-player.js';
 import { initMotionPreview } from './motion-preview.js';
 import { initFarmPlots } from './farm-plots.js';
 import { initFarmArt } from './farm-art.js';
+import { initLivingArt, selectTeaCrops, createLivingPreferences, isAmbientActive, LIVING_PREFS_KEY } from './living-art.js';
+import { livingClickTarget, toggleLivingEnvironment } from './living-interactions.js';
+import { createLivingAudio } from './living-audio.js';
+import { initLivingShowcase } from './living-showcase.js';
 import { chooseActivity, plantingPoint } from './free-activities.js';
-import { FLOOR, OBSTACLES, WAYPOINTS, SPAWN, ROOM_NAVIGATION, configureNavigation, findPath, isWalkable, nearestWalkable, navigationStats } from './navigation.js';
+import { FLOOR, OBSTACLES, WAYPOINTS, SPAWN, ROOM_NAVIGATION, configureNavigation, findPath, isWalkable, nearestWalkable, navigationStats, pointInPolygon } from './navigation.js';
 
 const $ = s => document.querySelector(s);
 const NS = 'http://www.w3.org/2000/svg';
@@ -25,6 +29,11 @@ const farmPlots = initFarmPlots(data.farm.plots, id => cropSchedule?.setSelected
 let farmStorage = null;
 try { farmStorage = window.localStorage; } catch { /* Storage may be disabled for local files. */ }
 const farmCrops = createFarmCrops(data.farm.seeds, data.farm.plots.map(plot => plot.id), { storage: farmStorage });
+const livingPrefs = createLivingPreferences(farmStorage);
+const livingAudio = createLivingAudio({ onChange: refreshLivingControls });
+let livingArt, livingShowcase, preview;
+let warehouse = farmCrops.getWarehouse();
+let platter = selectTeaCrops(warehouse);
 let ctl, route = [], goal = null, walkId = 0, waiting = 2.5, auto = true, paused = false, scale = 1, pace = 1.3;
 const guidanceTimeoutMs = 3000;
 let resumeFreeActivityTimer;
@@ -69,11 +78,25 @@ const farmPlaces = {
   pond: { point: data.farm.navigation.waypoints.find(point => point.id === 'pond'), walking: '去池边看水', staying: '在池边看天' },
   rest: { point: data.farm.navigation.waypoints.find(point => point.id === 'rest'), walking: '找个地方歇歇', staying: '在农场歇一会儿' },
 };
+const livingLabels = {
+  rug: ['走向地毯', '在客厅地毯上歇脚'],
+  sofa: ['走向云朵沙发', '窝在云朵沙发里'],
+  tea: ['走向茶几', '在茶几旁品茶'],
+  aquarium: ['去看小鱼', '在水族箱前看鱼'],
+  window: ['去窗边看天', '在拱窗边看天'],
+  phonograph: ['走向留声机', '在留声机旁歇脚'],
+  fireplace: ['走向壁炉', '在壁炉前歇脚'],
+};
+const livingPlaces = Object.fromEntries(data.living.navigation.waypoints.map(point => {
+  const [walking, staying] = livingLabels[point.id];
+  return [point.id, {point, walking, staying}];
+}));
 let places = roomPlaces;
 let activity = null;
 let previousActivity = null;
 const roomHint = $('#hint').textContent;
 const farmHint = '点土地选地块，点小路指路';
+const livingHint = '点地面指路，点沙发、茶几、拱窗、灯火、幕布、留声机或水族箱互动';
 let defaultHint = roomHint;
 let deskState = 'idle';
 const bedLabels = {
@@ -83,6 +106,7 @@ const bedLabels = {
   leaving: '正在下床',
 };
 let bedState = 'idle';
+let sofaState = 'idle';
 let afterFurnitureExit = null;
 
 const roomPeriods = {
@@ -96,6 +120,8 @@ const farmPeriods = {
   dawn: { label: '晚上', sky: '#27314e' },
 };
 let farmArt;
+const livingPeriods = { ...roomPeriods, dawn: { label: '夜晚', sky: '#222c48' } };
+const periodsByLocation = { room: roomPeriods, farm: farmPeriods, living: livingPeriods };
 let locationId = 'room';
 const sceneScale = () => locationId === 'farm' ? 0.55 : 1;
 const petScale = () => scale * sceneScale();
@@ -108,6 +134,38 @@ const beijingTime = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 });
 let displayedSunDate;
+
+function refreshLivingControls() {
+  const prefs = livingPrefs.get();
+  const audio = livingAudio.snapshot();
+  livingArt?.setState({ ...prefs, period: scenePeriod, playing: audio.playing });
+  livingShowcase?.update({ ...prefs, audioMode: audio.mode, warehouse, platter });
+}
+
+function refreshLivingWarehouse() {
+  warehouse = farmCrops.getWarehouse();
+  platter = selectTeaCrops(warehouse);
+  livingArt?.setWarehouse(warehouse);
+  refreshLivingControls();
+}
+
+function syncLivingAudio() {
+  livingAudio.setActive(locationId === 'living' && !paused && !preview?.motion && !document.hidden);
+}
+
+function setPaused(value) {
+  if (paused === value) return;
+  paused = value;
+  syncLivingAudio();
+  setStatus();
+}
+
+function changeLivingSetting(key, value) {
+  if (key === 'audioMode') livingAudio.setMode(value);
+  else livingPrefs.set({ [key]: value });
+  refreshLivingControls();
+  if (sofaState === 'seated' && key === 'projection') say();
+}
 
 // Fade the original scene paintings across sunrise, sunset and the end of twilight.
 function sceneLighting(now, {sunrise, sunset, nightfall}) {
@@ -158,11 +216,18 @@ function refreshCrops() {
 function paintScene(now, schedule) {
   const { from, to, mix } = sceneLighting(now, schedule);
   const farm = locationId === 'farm';
-  const periods = farm ? farmPeriods : roomPeriods;
+  const periods = periodsByLocation[locationId];
   if (farm) {
     farmArt ??= initFarmArt(scene, data.farm, data.images);
     farmArt.setLighting(from, to, mix);
     refreshCrops();
+  } else if (locationId === 'living') {
+    if (!livingArt) {
+      livingArt = initLivingArt(scene, data.living, data.images);
+      livingArt.setWarehouse(warehouse);
+    }
+    livingArt.setLighting(from, to, mix);
+    refreshLivingControls();
   } else {
     paintRoom(from, to, mix);
   }
@@ -186,7 +251,7 @@ function refreshRoomPeriod() {
   else if (now < sunset) shenzhenPeriod = 'day';
   else shenzhenPeriod = 'dusk';
   scenePeriod = sceneMode === 'auto' ? shenzhenPeriod : sceneMode;
-  const { label } = (locationId === 'farm' ? farmPeriods : roomPeriods)[scenePeriod];
+  const { label } = periodsByLocation[locationId][scenePeriod];
   paintScene(now.getTime(), schedule);
   const status = sceneMode === 'auto' ? `自动 · ${label}` : `手动 · ${label}`;
   const output = $('#scene-period-status');
@@ -215,13 +280,21 @@ function initRoomPeriods() {
   refreshRoomPeriod();
 }
 
+const sceneStatuses = {
+  room: { walking: '在房间里散步', looking: '看看这间小屋' },
+  living: { walking: '在客厅里散步', looking: '看看这间客厅' },
+  farm: { walking: '在菜园里散步', looking: '看看这片菜园' },
+};
+
 function setStatus() {
   if (!ctl) return;
-  const ordinaryStatus = ctl.pet.mode === 'sit' ? '坐下来休息' : activeStep ? (locationId === 'farm' ? '在菜园里散步' : '在房间里散步') : auto ? (locationId === 'farm' ? '看看这片菜园' : '看看这间小屋') : '等你指路';
+  const { walking, looking } = sceneStatuses[locationId];
+  const ordinaryStatus = ctl.pet.mode === 'sit' ? '坐下来休息' : activeStep ? walking : auto ? looking : '等你指路';
   const deskStatus = { working: '正在用电脑', approaching: '正走向书桌', flashing: '鲸光闪烁', leaving: '正在离座' }[deskState];
   const activityStatus = activity && places[activity.id][activity.phase];
   const perchStatus = { ascending:'正跳上窗边平台', watching:'坐在跳台上看天', descending:'正在跳下平台' }[perchState];
-  const status = paused ? '暂停中' : bedLabels[bedState] || deskStatus || perchStatus || activityStatus || ordinaryStatus;
+  const sofaStatus = { seated: '窝在云朵沙发里', flashing: '鲸光闪烁', leaving: '正在离开沙发' }[sofaState];
+  const status = paused ? '暂停中' : bedLabels[bedState] || deskStatus || sofaStatus || perchStatus || activityStatus || ordinaryStatus;
   if ($('#status').textContent !== status) $('#status').textContent = status;
   $('#pause').textContent = paused ? '▷ 继续' : 'Ⅱ 暂停';
 }
@@ -233,10 +306,18 @@ function say(text, seconds=2.6) {
   } else if (deskState === 'working') {
     text = '正在用电脑';
     seconds = Infinity;
+  } else if (sofaState === 'seated') {
+    text = livingPrefs.get().projection === 'off' ? '窝在沙发里好软呀' : '一起看一会儿投影吧';
+    seconds = Infinity;
   }
   $('#bubble text').textContent = text;
   bubbleTime = seconds;
   setHidden($('#bubble'),false);
+  if (locationId === 'living') {
+    const width = Math.max(308, $('#bubble text').getComputedTextLength() + 40);
+    $('#bubble rect').setAttribute('width', width);
+    $('#bubble rect').setAttribute('x', -width / 2);
+  }
 }
 function showWalkMode(on) {
   auto = on;
@@ -255,7 +336,7 @@ function setMode(on) {
   if (!on) {
     resumeFreeActivityTimer = setTimeout(() => {
       // Let the current route or furniture interaction reach its destination.
-      if (deskState === 'idle' && bedState === 'idle') waiting = 0;
+      if (deskState === 'idle' && bedState === 'idle' && sofaState === 'idle') waiting = 0;
       showWalkMode(true);
     }, guidanceTimeoutMs);
   }
@@ -361,7 +442,7 @@ function onWindowCushion({x,y}) {
 
 function requestWindowSeat() {
   setMode(false);
-  paused = false;
+  setPaused(false);
   if (perchState === 'ascending' || perchState === 'watching') return;
   onFloor(() => {
     const p = windowSteps[0];
@@ -381,6 +462,13 @@ function showFurnitureFlash(point) {
 }
 
 function beginFurnitureEntry(id) {
+  if (id === 'sofa') {
+    sofaState = 'flashing';
+    ctl.standImmediately();
+    ctl.pet.facing = 1;
+    showFurnitureFlash(data.living.anchors.sofaApproach);
+    return;
+  }
   const desk = id === 'desk';
   const point = desk ? besideDeskChair : bedside;
   if (desk) deskState = 'flashing';
@@ -392,6 +480,12 @@ function beginFurnitureEntry(id) {
 }
 
 function beginFurnitureExit() {
+  if (sofaState === 'seated') {
+    sofaState = 'leaving';
+    ctl.standImmediately();
+    showFurnitureFlash(data.living.anchors.sofaSeat);
+    return;
+  }
   const desk = deskState === 'working';
   if (desk) {
     deskState = 'leaving';
@@ -413,15 +507,24 @@ function advanceFurnitureFlash(seconds) {
   furnitureFlash.step(seconds);
   if (furnitureFlash.frame !== null) return;
   revealActor();
-  if (deskState === 'leaving' || bedState === 'leaving') {
-    const floorPoint = deskState === 'leaving' ? besideDeskChair : bedside;
+  if (deskState === 'leaving' || bedState === 'leaving' || sofaState === 'leaving') {
+    const floorPoint = sofaState === 'leaving' ? data.living.anchors.sofaApproach : deskState === 'leaving' ? besideDeskChair : bedside;
     placePet(floorPoint.x, floorPoint.y);
     ctl.render(false); // Queued gestures can now emit at the new floor position.
-    deskState = bedState = 'idle';
+    sofaState = deskState = bedState = 'idle';
     $('#hint').textContent = defaultHint;
     const action = afterFurnitureExit;
     afterFurnitureExit = null;
     action();
+  } else if (sofaState === 'flashing') {
+    const {x, y} = data.living.anchors.sofaSeat;
+    placePet(x, y);
+    ctl.pet.facing = 1;
+    ctl.doWord('sit');
+    sofaState = 'seated';
+    if (activity) activity.phase = 'staying';
+    say();
+    $('#hint').textContent = '点地面或家具，叫她离开沙发';
   } else if (deskState === 'flashing') {
     placePet(chairSeat.x, chairSeat.y);
     deskState = 'working';
@@ -442,7 +545,7 @@ function cancelFurnitureFlash() {
   if (furnitureFlash.frame === null) return;
   furnitureFlash.hide();
   afterFurnitureExit = null;
-  bedState = deskState = 'idle';
+  sofaState = bedState = deskState = 'idle';
   revealActor();
   ctl.doWord('stand');
   $('#hint').textContent = defaultHint;
@@ -503,6 +606,31 @@ async function tendBed(visit) {
 }
 
 function beginStay() {
+  if (locationId === 'living') {
+    if (activity.id === 'sofa') {
+      beginFurnitureEntry('sofa');
+      return;
+    }
+    activity.phase = 'staying';
+    const tea = activity.id === 'tea';
+    const listening = activity.id === 'phonograph' && livingAudio.snapshot().playing;
+    ctl.pet.facing = activity.id === 'aquarium' ? 1 : -1;
+    ctl.doWord(tea ? 'sit' : listening ? 'dance' : 'look');
+    if (tea) say(platter.length ? `尝尝刚收的${platter[0].name}吧` : '来喝蓝鲸花茶，配块饼干吧');
+    if (activity.id === 'window') say({
+      day: '深圳的蓝天飘着白云',
+      dusk: '看，深圳湾的晚霞红了',
+      dawn: '深圳的星光落进窗里了',
+    }[scenePeriod]);
+    if (activity.id === 'aquarium') {
+      const unlocked = warehouse.filter(crop => crop.count > 0).length;
+      say(unlocked ? `小鱼见过${unlocked}种收成啦` : '小鱼也期待第一次丰收');
+      $('#hint').textContent = '再点一次水族箱，翻开客厅手记';
+    }
+    if (activity.id === 'phonograph') say(listening ? '听，鲸语从喇叭里飘出来了' : '小鲸鱼在等一首歌');
+    setStatus();
+    return;
+  }
   if (activity.plotId) {
     tendBed(activity);
     return;
@@ -536,12 +664,13 @@ function requestHarvest(shown) {
   if (!visit) return;
   farmPlots.selectById(crop.plotId);
   setMode(false);
-  paused = false;
+  setPaused(false);
   startActivity({ ...visit, guided: true });
 }
 
 function startActivity(next) {
   clearBubble();
+  if (locationId === 'living') $('#hint').textContent = defaultHint;
   previousActivity = next.id;
   activity = { ...next, phase: 'walking', remaining: next.duration };
   const target = next.point ?? places[next.id].point;
@@ -550,6 +679,7 @@ function startActivity(next) {
     beginStay();
   } else if (walkOnFloor(target)) {
     if (next.id === 'desk') deskState = 'approaching';
+    if (next.id === 'sofa') sofaState = 'approaching';
     if (next.plotId) say((next.id === 'harvest' ? '去收' : '去种') + next.name);
     setStatus();
   } else {
@@ -566,7 +696,7 @@ function chooseNextActivity() {
 }
 
 function advanceFreeActivity(seconds) {
-  if (!auto || bedState === 'leaving' || deskState === 'leaving' || perchState === 'descending') return;
+  if (!auto || bedState === 'leaving' || deskState === 'leaving' || sofaState === 'leaving' || perchState === 'descending') return;
   if (activity) {
     if (activity.phase !== 'staying') return;
     // Finish the current walk, then head to ripe crops instead of waiting through a long rest.
@@ -590,7 +720,7 @@ function requestFurniture(id) {
     if (goal) setHidden($('#destination'),false);
     return;
   }
-  paused = false;
+  setPaused(false);
   const point = desk ? besideDeskChair : bedside;
   onFloor(() => {
     clearBubble();
@@ -606,6 +736,27 @@ function requestFurniture(id) {
   });
 }
 
+function requestLivingInteraction(id) {
+  const announcement = toggleLivingEnvironment(id, {
+    prefs: livingPrefs.get(), period: scenePeriod, audio: livingAudio, changeSetting: changeLivingSetting,
+  });
+  if (announcement !== null) {
+    // changeLivingSetting refreshes the persistent sofa bubble when the projection changes.
+    if (sofaState !== 'seated') say(announcement);
+    return;
+  }
+  if (id === 'sofa' && ['seated', 'flashing', 'approaching'].includes(sofaState)) return;
+  const aquarium = livingPlaces.aquarium.point;
+  if (id === 'aquarium' && !activeStep && Math.hypot(ctl.pet.x - aquarium.x, ctl.pet.gy - aquarium.y) <= 2) {
+    livingShowcase.open();
+    return;
+  }
+  setMode(false);
+  setPaused(false);
+  const target = id === 'tea-table' ? 'tea' : id;
+  onFloor(() => startActivity({ id: target, duration: target === 'sofa' ? Infinity : 10 }));
+}
+
 // While leaving, replace the queued floor command without restarting the flash.
 function onFloor(action) {
   if (perchState !== 'ground') {
@@ -619,24 +770,24 @@ function onFloor(action) {
     }
     return true;
   }
-  if (deskState === 'leaving' || bedState === 'leaving') {
+  if (deskState === 'leaving' || bedState === 'leaving' || sofaState === 'leaving') {
     afterFurnitureExit = action;
     return true;
   }
-  if (deskState === 'working' || bedState === 'sleeping') {
+  if (deskState === 'working' || bedState === 'sleeping' || sofaState === 'seated') {
     afterFurnitureExit = action;
     beginFurnitureExit();
     return true;
   }
   cancelFurnitureFlash();
-  deskState = bedState = 'idle';
+  sofaState = deskState = bedState = 'idle';
   return action();
 }
 
 function walkTo(point, manual = false) {
   if (manual) {
     setMode(false);
-    paused = false;
+    setPaused(false);
   }
   return onFloor(() => walkOnFloor(point));
 }
@@ -658,8 +809,9 @@ function frontY(poly,x) {
 function updateOcclusion() {
   const p=position();
   if (locationId === 'farm') farmArt.update(p);
+  if (locationId === 'living') livingArt.update(p, sofaState === 'seated' || sofaState === 'leaving');
   const seated = onChair();
-  $('#shadow').style.opacity = seated || perchState !== 'ground' ? '0' : '';
+  $('#shadow').style.opacity = seated || sofaState === 'seated' || perchState !== 'ground' ? '0' : '';
   setHidden(cushionShadow, perchState !== 'watching');
   cushionShadow.setAttribute('rx', 41 * scale);
   cushionShadow.setAttribute('ry', 7 * scale);
@@ -688,11 +840,11 @@ function eventPoint(event) {
 function greet(action) {
   if(!ctl)return;
   activity = null;
-  paused = false;
+  setPaused(false);
   return onFloor(() => greetOnFloor(action));
 }
 function greetOnFloor(action) {
-  paused=false;clearRoute();
+  clearRoute();
   ctl.doWord('stand');
   if(action==='love'){ctl.setExpr('love',3);ctl.emitHeart();say('有你在，真好 ♡');}
   else if(action==='wave'){ctl.doWord('wave');say('嗨，今天也请多关照');}
@@ -709,7 +861,7 @@ function resetPet() {
   perchProgress = 0;
   afterFurnitureExit = null;
   cancelFurnitureFlash();
-  deskState = bedState = 'idle';
+  sofaState = deskState = bedState = 'idle';
   displayDeskLoop(false);
   revealActor();
   clearBubble();
@@ -727,11 +879,11 @@ function resetPet() {
 }
 
 function createScenePet(figure) {
+  const manifest = locationId === 'room' ? data.scene : data[locationId];
   return createPet({petG:$('#pet'),shadowEl:$('#shadow'),fxG:$('#effects')},{
     figure,
     bounds:()=>({
-      W:locationId === 'farm' ? data.farm.width : data.scene.width,
-      H:locationId === 'farm' ? data.farm.height : data.scene.height,
+      W:manifest.width, H:manifest.height,
       floorY:locationId === 'farm' ? data.farm.height : 1830,
       S:petScale(),
     }),
@@ -746,23 +898,31 @@ function changeLocation(destination) {
   if (destination === locationId) return;
   locationId = destination;
   const farm = locationId === 'farm';
-  configureNavigation(farm ? data.farm.navigation : ROOM_NAVIGATION);
-  places = farm ? farmPlaces : roomPlaces;
-  defaultHint = farm ? farmHint : roomHint;
-  scene.setAttribute('viewBox', farm ? data.farm.viewBox.join(' ') : '80 110 1880 1790');
+  const living = locationId === 'living';
+  const config = farm ? data.farm : living ? data.living : null;
+  $('#bubble rect').setAttribute('x', -154);
+  $('#bubble rect').setAttribute('width', 308);
+  configureNavigation(config?.navigation ?? ROOM_NAVIGATION);
+  places = { room: roomPlaces, farm: farmPlaces, living: livingPlaces }[locationId];
+  defaultHint = { room: roomHint, farm: farmHint, living: livingHint }[locationId];
+  scene.setAttribute('viewBox', config ? config.viewBox.join(' ') : '80 110 1880 1790');
   scene.setAttribute('aria-label', defaultHint);
   scene.setAttribute('role', farm ? 'group' : 'img');
   setHidden($('#farm-plots'), !farm);
   setHidden($('#farm-art'), !farm);
-  setHidden($('#scene-art'), farm);
-  $('.room-panel').setAttribute('aria-label', farm ? '大肥鱼的菜园' : '蓝白鲸语房间');
+  setHidden($('#living-art'), !living);
+  setHidden($('#scene-art'), locationId !== 'room');
+  $('.room-panel').setAttribute('aria-label', farm ? '大肥鱼的菜园' : living ? '鲸语客厅' : '蓝白鲸语房间');
   $('.room-panel').classList.toggle('farm-scene', farm);
-  $('#location-label').textContent = farm ? '大肥鱼的菜园' : '她的小房间';
-  $('#travel').textContent = farm ? '回房间' : '去农场';
-  $('#reset').textContent = farm ? '↺ 回到入口' : '↺ 回到地毯';
+  $('.room-panel').classList.toggle('living-scene', living);
+  $('#location-label').textContent = farm ? '大肥鱼的菜园' : living ? '鲸语客厅' : '她的小房间';
+  $('#travel').textContent = nextTravel(locationId).label;
+  $('#reset').textContent = farm ? '↺ 回到入口' : living ? '↺ 回到客厅毯' : '↺ 回到地毯';
+  livingShowcase.setAvailable(living);
+  syncLivingAudio();
   for (const button of document.querySelectorAll('[data-scene-mode]')) {
     if (button.dataset.sceneMode !== 'auto') {
-      button.textContent = (farm ? farmPeriods : roomPeriods)[button.dataset.sceneMode].label;
+      button.textContent = periodsByLocation[locationId][button.dataset.sceneMode].label;
     }
   }
   refreshRoomPeriod();
@@ -773,9 +933,13 @@ function changeLocation(destination) {
 async function init() {
   initRoomClock();
   initRoomPeriods();
-  const [hitFurniture, hitDeskPet, deskFrames] = await Promise.all([
+  const [hitFurniture, hitDeskPet, deskFrames, hitLivingFurniture] = await Promise.all([
     createFurnitureHitTest(data.scene, data.images), createDeskPetHitTest(data), loadDeskFrames(),
+    createFurnitureHitTest(data.living, data.images, 'living', new Set(data.living.furniture.map(item => item.id))),
   ]);
+  const livingTarget = p => hitLivingFurniture(p)
+    || (pointInPolygon(p, data.living.zones.projectionScreen) && 'projection')
+    || (pointInPolygon(p, data.living.zones.windowZone) && 'window');
   deskLoop = createDeskLoop(actor, deskFrames);
   deskLoop.element.id = 'desk-loop';
   const hitPet = p => furnitureFlash.frame === null &&
@@ -800,7 +964,9 @@ async function init() {
   const figure = await loadFigure();
   ctl=createScenePet(figure);
   ctl.render();updateOcclusion();setStatus();
-  const preview = initMotionPreview(loadFigure, deskFrames);
+  preview = initMotionPreview(loadFigure, deskFrames, syncLivingAudio);
+  livingShowcase = initLivingShowcase({ onChange: changeLivingSetting });
+  livingShowcase.setAvailable(false);
   const roomMap = initRoomMap({
     getLocation: () => locationId,
     travelTo: destination => {
@@ -822,12 +988,18 @@ async function init() {
   cropSchedule.setCrops(farmCrops.getCrops());
   cropSchedule.setAvailable(locationId === 'farm');
   farmCrops.subscribe(() => {
+    refreshLivingWarehouse();
     seedLibrary.setSeeds(farmCrops.getSeeds());
     seedLibrary.setWarehouse(farmCrops.getWarehouse());
     cropSchedule.setCrops(farmCrops.getCrops());
     refreshCrops();
   });
   window.addEventListener('storage', event => {
+    if (event.storageArea === farmStorage && (event.key === LIVING_PREFS_KEY || event.key === null)) {
+      livingPrefs.reload();
+      refreshLivingControls();
+      if (sofaState === 'seated') say();
+    }
     if (event.storageArea === farmStorage && [FARM_CROPS_STORAGE_KEY, LEGACY_FARM_CROPS_STORAGE_KEY, null].includes(event.key)) {
       farmCrops.reload();
     }
@@ -838,7 +1010,7 @@ async function init() {
   $('#loading').hidden=true;
   scene.addEventListener('pointermove', event => {
     const p = eventPoint(event);
-    scene.style.cursor = (locationId === 'room' && (hitFurniture(p) || onWindowCushion(p))) || hitPet(p) ? 'pointer' : '';
+    scene.style.cursor = (locationId === 'room' && (hitFurniture(p) || onWindowCushion(p))) || (locationId === 'living' && livingTarget(p)) || hitPet(p) ? 'pointer' : '';
   });
   // A mobile browser may retarget a tap on a narrow path to a nearby plot button.
   // Keep the original contact point, but let the browser distinguish taps from scrolling.
@@ -856,16 +1028,26 @@ async function init() {
     if (locationId === 'farm' && farmPlots.select(target)) return;
     farmPlots.clear();
     const p=eventPoint(touch ?? event);
-    const furniture = locationId === 'room' && hitFurniture(p);
-    if (furniture && masks.find(mask => mask.id === furniture).visible) {
-      requestFurniture(furniture);
+    if (locationId === 'living') {
+      const target = livingClickTarget(p, livingTarget(p), livingArt?.occludedBy() ?? [], hitPet);
+      if (target === 'pet') return greet('wave');
+      if (target) return requestLivingInteraction(target);
+    } else {
+      const furniture = locationId === 'room' && hitFurniture(p);
+      if (furniture && masks.find(mask => mask.id === furniture).visible) {
+        requestFurniture(furniture);
+        return;
+      }
+      if(hitPet(p)){greet('wave');return;}
+      if(locationId === 'room' && onWindowCushion(p)){requestWindowSeat();return;}
+      if (furniture) { requestFurniture(furniture); return; }
+    }
+    // Clicks on walls and the page margins are not floor commands.
+    if ((locationId === 'room' || locationId === 'living') &&
+        (p.y < 960 || p.y > 1840 || p.x < 150 || p.x > 1900)) {
+      say(locationId === 'living' ? '点一下客厅里的地面吧' : '点一下房间里的地面吧');
       return;
     }
-    if(hitPet(p)){greet('wave');return;}
-    if(locationId === 'room' && onWindowCushion(p)){requestWindowSeat();return;}
-    if (furniture) { requestFurniture(furniture); return; }
-    // Clicks on walls and the page margins are not floor commands.
-    if(locationId === 'room' && (p.y<990||p.y>1840||p.x<150||p.x>1900)){say('点一下房间里的地面吧');return;}
     const snapped=nearestWalkable(p);
     const snapDistance = locationId === 'farm' ? 55 : 160;
     if(!snapped||Math.hypot(p.x-snapped.x,p.y-snapped.y)>snapDistance){say(locationId === 'farm' ? '沿着小路走吧' : '那里放着家具呢');return;}
@@ -876,7 +1058,7 @@ async function init() {
   function changeWalkMode(on) {
     if (on && auto && activity) return;
     setMode(on);
-    paused = false;
+    setPaused(false);
     onFloor(() => {
       clearRoute();
       ctl.doWord('stand');
@@ -886,15 +1068,15 @@ async function init() {
   }
   $('#auto').onclick = () => changeWalkMode(true);
   $('#manual').onclick = () => changeWalkMode(false);
-  $('#pause').onclick=()=>{paused=!paused;setStatus();};
+  $('#pause').onclick=()=>setPaused(!paused);
   $('#travel').disabled = false;
   $('#travel').onclick = () => {
-    if (!preview.motion) roomMap.goTo(locationId === 'room' ? 'farm' : 'room');
+    if (!preview.motion) roomMap.goTo(nextTravel(locationId).destination);
   };
   $('#reset').onclick=()=>{
-    paused = false;
+    setPaused(false);
     resetPet();
-    say(locationId === 'farm' ? '回到菜园入口啦' : '回到最喜欢的地毯上');
+    say(locationId === 'farm' ? '回到菜园入口啦' : locationId === 'living' ? '回到客厅地毯啦' : '回到最喜欢的地毯上');
   };
   document.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>greet(b.dataset.action));
   $('#speed').oninput=e=>{pace=Number(e.target.value);$('#speed-value').textContent=pace<1?'慢慢来':pace<1.6?'悠闲':'轻快';};
@@ -915,16 +1097,29 @@ async function init() {
   $('#focus').onclick=()=>{$('.app').classList.toggle('focused');};
   scene.addEventListener('keydown',e=>{
     if (preview.motion) return;
-    if(e.code==='Space'){e.preventDefault();paused=!paused;setStatus();}
+    if(e.code==='Space'){e.preventDefault();setPaused(!paused);}
     const delta={ArrowLeft:[-130,0],ArrowRight:[130,0],ArrowUp:[0,-95],ArrowDown:[0,95]}[e.key];
-    if(delta){e.preventDefault();const origin = perchState !== 'ground' ? windowSteps[0] : onChair() ? besideDeskChair : bedState === 'idle' || bedState === 'approaching' ? position() : bedside;walkTo({x:origin.x+delta[0],y:origin.y+delta[1]},true);}
+    if(delta){e.preventDefault();const origin = sofaState === 'seated' || sofaState === 'leaving' ? data.living.anchors.sofaApproach : perchState !== 'ground' ? windowSteps[0] : onChair() ? besideDeskChair : bedState === 'idle' || bedState === 'approaching' ? position() : bedside;walkTo({x:origin.x+delta[0],y:origin.y+delta[1]},true);}
   });
-  document.addEventListener('visibilitychange',()=>{lastTime=0;});
+  document.addEventListener('visibilitychange',()=>{lastTime=0;syncLivingAudio();});
   // A read-only snapshot plus explicit local commands keep the demo inspectable.
   window.roomDemo={
-    snapshot:()=>({ready:true,location:locationId,selectedPlot:farmPlots.selectedId,position:position(),mode:ctl.pet.mode,bedState,deskState,perchState,deskLoopFrame:deskLoop.frame,furnitureFlashFrame:furnitureFlash.frame,auto,paused,activity:activity && {...activity},goal,route:route.map(p=>({...p})),scale,pace,sceneMode,scenePeriod,shenzhenPeriod,previewMotion:preview.motion,previewMode:preview.mode,previewDeskLoopFrame:preview.deskLoopFrame,walkable:isWalkable(position()),occludedBy:masks.filter(m=>m.visible).map(m=>m.id)}),
-    goTo:(x,y)=>walkTo({x,y},true),greet,stats:navigationStats,
-    setAuto:on=>changeWalkMode(!!on),pause:on=>{paused=!!on;setStatus();}
+    snapshot: () => ({
+      ready: true, location: locationId, selectedPlot: farmPlots.selectedId, position: position(),
+      mode: ctl.pet.mode, facing: ctl.pet.facing, bedState, deskState, perchState, sofaState,
+      deskLoopFrame: deskLoop.frame, furnitureFlashFrame: furnitureFlash.frame, auto, paused,
+      activity: activity && {...activity}, goal, route: route.map(p => ({...p})), scale, pace,
+      sceneMode, scenePeriod, shenzhenPeriod, previewMotion: preview.motion, previewMode: preview.mode,
+      previewDeskLoopFrame: preview.deskLoopFrame, walkable: isWalkable(position()),
+      occludedBy: locationId === 'living' ? livingArt.occludedBy() : masks.filter(m => m.visible).map(m => m.id),
+      livingState: {
+        ...livingPrefs.get(), ambientActive: isAmbientActive(livingPrefs.get().ambientLight, scenePeriod),
+        audioMode: livingAudio.snapshot().mode, playing: livingAudio.snapshot().playing,
+        teaCrops: platter.map(crop => crop.id), journalOpen: $('#livingOverlay').open,
+      },
+    }),
+    travelTo:roomMap.goTo,goTo:(x,y)=>walkTo({x,y},true),greet,stats:navigationStats,
+    setAuto:on=>changeWalkMode(!!on),pause:on=>setPaused(!!on)
   };
   function frame(now){
     const seconds = lastTime ? (now - lastTime) / 1000 : 1 / 60;

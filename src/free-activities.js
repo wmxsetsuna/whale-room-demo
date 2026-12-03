@@ -13,6 +13,14 @@ const farmActivities = [
   { id: 'rest', seconds: [60, 120], weight: { day: 20, dusk: 20, dawn: 65 } },
 ];
 
+const livingActivities = [
+  { id: 'sofa', seconds: [60, 120], weight: { day: 15, dusk: 20, dawn: 45 } },
+  { id: 'tea', seconds: [40, 80], weight: { day: 35, dusk: 15, dawn: 10 } },
+  { id: 'aquarium', seconds: [35, 75], weight: { day: 25, dusk: 15, dawn: 20 } },
+  { id: 'window', seconds: [35, 75], weight: { day: 15, dusk: 40, dawn: 10 } },
+  { id: 'phonograph', seconds: [30, 60], weight: { day: 10, dusk: 10, dawn: 15 } },
+];
+
 // Stand in the aisle just outside the bed's front-right rim, facing the soil.
 export function plantingPoint(plot) {
   const outline = plot?.outline ?? plot?.polygon;
@@ -23,7 +31,7 @@ export function plantingPoint(plot) {
 }
 
 export function chooseActivity(period, previousId, random = Math.random, location = 'room') {
-  const choices = location === 'farm' ? farmActivities : activities;
+  const choices = { room: activities, farm: farmActivities, living: livingActivities }[location] ?? activities;
   const available = choices.filter(activity => activity.id !== previousId);
   const total = available.reduce((sum, activity) => sum + activity.weight[period], 0);
   let draw = random() * total;

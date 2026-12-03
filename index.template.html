@@ -62,11 +62,15 @@
           <image id="room-blend" x="0" y="0" width="2048" height="2048" opacity="0"/>
         </g>
         <defs>
+          <mask id="living-occlusion" x="0" y="0" width="2048" height="2048" maskUnits="userSpaceOnUse" style="mask-type:luminance">
+            <rect width="2048" height="2048" fill="white"/>
+          </mask>
           <g id="farm-plot-highlights" pointer-events="none"></g>
           <mask id="farm-occlusion" x="0" y="0" width="1728" height="1152" maskUnits="userSpaceOnUse" style="mask-type:luminance">
             <rect width="1728" height="1152" fill="white"/>
           </mask>
         </defs>
+        <g id="living-art" hidden aria-hidden="true" pointer-events="none"></g>
         <g id="farm-art" hidden aria-hidden="true" pointer-events="none">
           <use id="farm-base"/>
           <use id="farm-blend" opacity="0"/>
@@ -106,7 +110,7 @@
     <aside class="controls">
       <div class="intro"><span class="eyebrow">MEET YOUR COMPANION</span><h2>今天，也一起<br>慢慢走吧。</h2></div>
       <div class="pet-card"><div class="avatar"><img id="avatar" alt="蓝鲸桌宠头像"></div><div><h3>小蓝鲸</h3><p><i class="status-dot"></i><span id="status" role="status" aria-live="polite">正在准备</span></p></div><span class="heart">♡</span></div>
-      <button id="travel" class="travel-button" type="button" aria-controls="scene" disabled>去农场</button>
+      <button id="travel" class="travel-button" type="button" aria-controls="scene" disabled>去客厅</button>
       <div class="control-section scene-period">
         <div class="section-label">
           <div id="scene-period-label">深圳天色</div>

@@ -43,7 +43,7 @@ function createDeskPreview(stageSvg, { W, floorY }, deskFrames) {
   };
 }
 
-export function initMotionPreview(loadFigure, deskFrames) {
+export function initMotionPreview(loadFigure, deskFrames, onChange = () => {}) {
   const get = id => document.getElementById(id);
   const select = get('preview-motion');
   const play = get('play-motion');
@@ -78,6 +78,7 @@ export function initMotionPreview(loadFigure, deskFrames) {
   function close() {
     revision++;
     motion = null;
+    onChange();
     controller = null;
     deskPreview.hide();
     stage.hidden = true;
@@ -94,6 +95,7 @@ export function initMotionPreview(loadFigure, deskFrames) {
     const request = ++revision;
     const word = select.value;
     motion = word;
+    onChange();
     controller = null;
     deskPreview.hide();
     for (const element of Object.values(parts)) element.style.display = 'none';

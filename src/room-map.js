@@ -1,10 +1,18 @@
-const rooms = [
+export const rooms = [
   { id: 'room', name: '卧室', fullName: '她的小房间', icon: 'bed', bounds: [0, 0, 92, 78], open: true },
   { id: 'study', name: '书房', icon: 'book', bounds: [92, 0, 62, 78] },
   { id: 'farm', name: '菜园', fullName: '大肥鱼的菜园', icon: 'plant', bounds: [154, 0, 30, 78], open: true },
-  { id: 'living', name: '客厅', icon: 'sofa', bounds: [0, 78, 112, 82] },
+  { id: 'living', name: '客厅', fullName: '鲸语客厅', icon: 'sofa', bounds: [0, 78, 112, 82], open: true },
   { id: 'kitchen', name: '厨房', icon: 'kitchen', bounds: [112, 78, 72, 82] },
 ];
+
+const travelCycle = {
+  room: { destination: 'living', label: '去客厅' },
+  living: { destination: 'farm', label: '去菜园' },
+  farm: { destination: 'room', label: '回卧室' },
+};
+
+export const nextTravel = locationId => travelCycle[locationId];
 
 const icons = {
   bed: `<rect x="2" y="6" width="2.6" height="13" rx="1"/><rect x="2" y="12.5" width="20" height="4.5" rx="1.5"/>

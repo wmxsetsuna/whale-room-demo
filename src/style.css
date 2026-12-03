@@ -24,6 +24,8 @@
 #farm-art { isolation: isolate; }
 #farm-blend { mix-blend-mode: plus-lighter; }
 .farm-scene #actor { mask: url(#farm-occlusion); }
+.living-scene #actor { mask: url(#living-occlusion); }
+.living-scene .room-hint { left: 14px; bottom: 12px; max-width: 55%; transform: none; white-space: normal; }
 .farm-scene .room-hint { left: 14px; bottom: 12px; transform: none; pointer-events: none; }
 #farm-plot-status:empty, #farm-plot-status:not(:empty) + #hint { display: none; }
 .farm-plot-highlight {
@@ -196,11 +198,15 @@
     right: 252px;
     max-width: calc(100% - 262px);
   }
+  .living-scene .room-hint {
+    right: 272px;
+    max-width: calc(100% - 282px);
+  }
 }
 
 @container (max-width: 440px) {
-  .farm-scene #scene { margin-bottom: 88px; }
-  .farm-scene .room-hint {
+  .farm-scene #scene, .living-scene #scene { margin-bottom: 88px; }
+  .farm-scene .room-hint, .living-scene .room-hint {
     bottom: 60px;
     right: 10px;
     min-height: 22px;
